@@ -1206,7 +1206,7 @@ export async function openStudentFasikulReview(studentUid, studentName, dersId, 
     if(last){
       const fas = appState.aktifFasikul;
       const allAlts = (fas?.konular||[]).flatMap(k=>k.altKonular||[]);
-      const targetAlt = allAlts.find(ak=>ak.ad === last.altKonu) || allAlts.find(ak=>(ak.sorular||[]).some(s=>(s._uid)===last.soruKey));
+      const targetAlt = allAlts.find(ak=>(ak.sorular||[]).some(s=>(s._uid)===last.soruKey)) || allAlts.find(ak=>ak.ad === last.altKonu);
       if(targetAlt){
         window.selectAltKonu?.(targetAlt, `altk-${targetAlt.id}`);
         const idx = (targetAlt.sorular||[]).findIndex(s=>s._uid === last.soruKey);

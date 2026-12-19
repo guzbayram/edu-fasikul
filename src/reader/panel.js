@@ -907,7 +907,7 @@ function resetAltKonuStats(){
   const alt = appState.aktifAltKonu;
   if(!alt) return;
   if(!confirm(`"${alt.ad}" için tüm cevaplar ve istatistikler sıfırlanacak. Emin misiniz?`)) return;
-  delete appState.altKonuStats[alt.id];
+  delete appState.altKonuStats[alt._statKey || alt.id];
   if(alt.sorular) alt.sorular.forEach(s=>{ delete appState.sorularState[s._uid||s.no]; });
   stopTimer();
   renderSoruList(alt.sorular||[]);
@@ -946,7 +946,7 @@ function selectAnswer(soruNo, selected, correct, idx, options = {}){
   };
 
   // Per-altKonu istatistik güncelle
-  updateAltKonuStats(appState.aktifAltKonu?.id, isCorrect, false);
+  updateAltKonuStats(appState.aktifAltKonu?._statKey || appState.aktifAltKonu?.id, isCorrect, false);
 
   // Wrong → add to hatalilar
   if(!isCorrect){
@@ -997,7 +997,7 @@ function skipQuestion(soruNo, idx){
   };
   appState.lastAnswerTime = Date.now();
   autoStartTimer();
-  updateAltKonuStats(appState.aktifAltKonu?.id, false, true);
+  updateAltKonuStats(appState.aktifAltKonu?._statKey || appState.aktifAltKonu?.id, false, true);
   updateTestProgress();
   updateDashboard();
   const sorular = appState.aktifAltKonu?.sorular || [];
@@ -2307,7 +2307,7 @@ function finishTest(){
 function resetTest(){
   closeModal('resultModal');
   const alt = appState.aktifAltKonu;
-  if(alt?.id) delete appState.altKonuStats[alt.id];
+  if(alt?.id) delete appState.altKonuStats[alt._statKey || alt.id];
   if(alt?.sorular) alt.sorular.forEach(s=>{ delete appState.sorularState[s._uid||s.no]; });
   stopTimer();
   if(alt) renderSoruList(alt.sorular||[]);

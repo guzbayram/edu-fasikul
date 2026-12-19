@@ -1,4 +1,5 @@
 import { appState } from '../state/appState.js';
+import { soruUid, altStatKey, migrateLegacyKeys } from '../state/soruKey.js';
 
 function isPhoneReaderViewport(){
   if(!window.matchMedia) return false;
@@ -112,8 +113,11 @@ async function openReader(dersId, fasikulId){
     (k.altKonular||[]).forEach(ak=>{
       // Kart bazlı flag: altKonunun kendisinde veya konuda işaretli
       if(k._kartBazliKonu) ak._kartBazli = true;
+      // Aynı altKonu kimliği birçok konuda tekrar ediyorsa anahtara konu kimliği
+      // eklenir (bkz. state/soruKey.js) — konular arası cevap çakışması olmasın.
+      ak._statKey = altStatKey(fasikul, k, ak);
       (ak.sorular||[]).forEach((s, i)=>{
-        s._uid = fasikul.id + '__' + ak.id + '_' + s.no;
+        s._uid = soruUid(fasikul, k, ak, s.no);
         // Soruda sayfa yoksa altKonunun başlangıç sayfasından sırayla ata
         if(!s.sayfa && ak.sayfa){
           s.sayfa = ak.sayfa + i;
@@ -121,6 +125,21 @@ async function openReader(dersId, fasikulId){
       });
     });
   });
+
+  // Eski (çakışan) anahtarlarla kaydedilmiş cevapları kendi konularına taşı.
+  // İnceleme/izleme modunda yalnız bellekte yapılır; öğrencinin verisi
+  // kaydedilmez ve buluttan silinmez.
+  try{
+    const salt = !!(appState.reviewMode || appState.watchMode);
+    const gecis = migrateLegacyKeys(fasikul, appState.sorularState, salt ? null : appState.hatalilar);
+    if(gecis.cozulemeyen) console.warn(`Anahtar geçişi: ${gecis.cozulemeyen} kayıt konusu bulunamadığı için taşınamadı.`);
+    if((gecis.cozum.length || gecis.hatali.length) && !salt){
+      console.info(`Anahtar geçişi: ${gecis.cozum.length} cevap, ${gecis.hatali.length} hatalı soru taşındı.`);
+      Promise.resolve(window.persistData?.())
+        .then(()=>window.finishKeyMigration?.(gecis))
+        .catch(e=>console.warn('Anahtar geçişi buluta yazılamadı:',e));
+    }
+  }catch(e){ console.warn('Anahtar geçişi hatası:',e); }
 
   // Build left nav
   buildKonuNav(fasikul);
