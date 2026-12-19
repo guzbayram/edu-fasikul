@@ -1,4 +1,5 @@
 import { appState } from '../state/appState.js';
+import { soruUid, legacySoruUid } from '../state/soruKey.js';
 
 function renderHatalilar(){
   const list=document.getElementById('hataliList');
@@ -107,17 +108,19 @@ function findHataliContext(h){
         for(const ak of konu.altKonular||[]){
           if(h.altKonuId && ak.id !== h.altKonuId) continue;
           const s = ak.sorular?.find(q=>{
-            const modernKey = `${fas.id}__${ak.id}_${q.no}`;
+            const modernKey = soruUid(fas, konu, ak, q.no);
+            const eskiKey = legacySoruUid(fas, ak, q.no);
             const legacyKey = `${ak.id}_${q.no}`;
             const qKey = String(q._uid || modernKey);
             const qNo = String(q.no);
             return wantedKeys.includes(qKey)
+              || wantedKeys.includes(eskiKey)
               || wantedKeys.includes(legacyKey)
               || wantedKeys.includes(qNo)
               || (h.sayfa && Number(q.sayfa || ak.sayfa) === Number(h.sayfa));
           });
           if(s){
-            s._uid = `${fas.id}__${ak.id}_${s.no}`;
+            s._uid = soruUid(fas, konu, ak, s.no);
             if(!s.sayfa && ak.sayfa) s.sayfa = ak.sayfa;
             return {ders, fas, konu, ak, s, page:s.sayfa || ak.sayfa || h.sayfa || 1};
           }

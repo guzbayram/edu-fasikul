@@ -1,4 +1,5 @@
 import { appState } from '../state/appState.js';
+import { soruUid, altStatKey, migrateLegacyKeys, sameAlt } from '../state/soruKey.js';
 
 function isPhoneReaderViewport(){
   if(!window.matchMedia) return false;
@@ -112,8 +113,11 @@ async function openReader(dersId, fasikulId){
     (k.altKonular||[]).forEach(ak=>{
       // Kart bazlı flag: altKonunun kendisinde veya konuda işaretli
       if(k._kartBazliKonu) ak._kartBazli = true;
+      // Aynı altKonu kimliği birçok konuda tekrar ediyorsa anahtara konu kimliği
+      // eklenir (bkz. state/soruKey.js) — konular arası cevap çakışması olmasın.
+      ak._statKey = altStatKey(fasikul, k, ak);
       (ak.sorular||[]).forEach((s, i)=>{
-        s._uid = fasikul.id + '__' + ak.id + '_' + s.no;
+        s._uid = soruUid(fasikul, k, ak, s.no);
         // Soruda sayfa yoksa altKonunun başlangıç sayfasından sırayla ata
         if(!s.sayfa && ak.sayfa){
           s.sayfa = ak.sayfa + i;
@@ -121,6 +125,21 @@ async function openReader(dersId, fasikulId){
       });
     });
   });
+
+  // Eski (çakışan) anahtarlarla kaydedilmiş cevapları kendi konularına taşı.
+  // İnceleme/izleme modunda yalnız bellekte yapılır; öğrencinin verisi
+  // kaydedilmez ve buluttan silinmez.
+  try{
+    const salt = !!(appState.reviewMode || appState.watchMode);
+    const gecis = migrateLegacyKeys(fasikul, appState.sorularState, salt ? null : appState.hatalilar);
+    if(gecis.cozulemeyen) console.warn(`Anahtar geçişi: ${gecis.cozulemeyen} kayıt konusu bulunamadığı için taşınamadı.`);
+    if((gecis.cozum.length || gecis.hatali.length) && !salt){
+      console.info(`Anahtar geçişi: ${gecis.cozum.length} cevap, ${gecis.hatali.length} hatalı soru taşındı.`);
+      Promise.resolve(window.persistData?.())
+        .then(()=>window.finishKeyMigration?.(gecis))
+        .catch(e=>console.warn('Anahtar geçişi buluta yazılamadı:',e));
+    }
+  }catch(e){ console.warn('Anahtar geçişi hatası:',e); }
 
   // Build left nav
   buildKonuNav(fasikul);
@@ -589,7 +608,7 @@ function syncNavToPage(pageNum, opts={}){
   }
 
   // Alt konu highlight'ını güncelle
-  if(targetAlt && appState.aktifAltKonu?.id !== targetAlt.id){
+  if(targetAlt && !sameAlt(appState.aktifAltKonu, targetAlt)){
     // Farklı alt konuya geçiş
     appState.aktifAltKonu = targetAlt;
     appState.activeQuestionIdx = 0;
@@ -616,7 +635,7 @@ function syncNavToPage(pageNum, opts={}){
     document.getElementById('rpSoruSayisi').textContent = `${targetAlt.sorular?.length || 0} Soru`;
     renderSoruList(targetAlt.sorular || []);
     updateTestProgress();
-  } else if(targetAlt && appState.aktifAltKonu?.id === targetAlt.id){
+  } else if(targetAlt && sameAlt(appState.aktifAltKonu, targetAlt)){
     // Aynı alt konu içinde sayfa değişti
     // Kart bazlı tespit: sorularda sayfa alanı varsa
     const _isKartBazli = targetAlt.sorular?.length > 0 && !!targetAlt.sorular[0]?.sayfa;
@@ -754,7 +773,7 @@ function renderAltKonuList(konu){
       : (!isKonuKartlari && totalCount>0 && solvedCount===totalCount);
     const item = document.createElement('div');
     const itemId = `altk-${ak.id}`;
-    const isActive = appState.aktifAltKonu && (appState.aktifAltKonu === ak || appState.aktifAltKonu.id === ak.id);
+    const isActive = sameAlt(appState.aktifAltKonu, ak);
     item.className='alt-konu-item'+(isDone?' done':'')+(isActive?' active':'');
     item.id = itemId;
     let chip;

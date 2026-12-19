@@ -24,7 +24,7 @@ import {
   persistDrawingCloud, deleteDrawingCloud, scheduleCloudPersist, flushCloudPersist,
   getDashboardStats, getAnsweredRecords, _hesaplaIstatistik,
   _canonicalAnswerKey, _getUserKey,
-  addHataliCloud, removeHataliCloud, migrateHatalilarToSubcollection
+  addHataliCloud, removeHataliCloud, migrateHatalilarToSubcollection, finishKeyMigration
 } from './firebase/firestore.js';
 import { startRealtimeSync, stopRealtimeSync, toggleLiveSession, publishCanli, watchStudentLive, stopWatchStudent } from './sync/realtime.js';
 import { startCanliPresence, stopCanliPresence, publishCanliPresence, publishCanliPresenceDraw, toggleCanliRoster, followCanliMember, unfollowCanliMember, toggleSharedBoard, refreshSharedBoard } from './sync/livepresence.js';
@@ -2545,6 +2545,7 @@ window._getUserKey = _getUserKey;
 window.addHataliCloud = addHataliCloud;
 window.removeHataliCloud = removeHataliCloud;
 window.migrateHatalilarToSubcollection = migrateHatalilarToSubcollection;
+window.finishKeyMigration = finishKeyMigration;
 window.persistManifest = typeof persistManifest !== 'undefined' ? persistManifest : ()=>{};
 window.renderSoruStrip = typeof renderSoruStrip !== 'undefined' ? renderSoruStrip : ()=>{};
 window.updateTestProgress = typeof updateTestProgress !== 'undefined' ? updateTestProgress : ()=>{};

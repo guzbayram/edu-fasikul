@@ -1,4 +1,5 @@
 import { appState } from '../state/appState.js';
+import { sameAlt, findParentKonu } from '../state/soruKey.js';
 
 function renderSoruList(sorular){
   const list = document.getElementById('soruList');
@@ -489,9 +490,7 @@ function isKonuKartAltKonu(altKonu){
 }
 
 function getParentKonuForAlt(altKonu){
-  const fas = appState.aktifFasikul;
-  if(!fas?.konular?.length || !altKonu) return null;
-  return fas.konular.find(konu => (konu.altKonular||[]).some(ak => ak === altKonu || ak.id === altKonu.id)) || null;
+  return findParentKonu(appState.aktifFasikul, altKonu, appState.aktifKonu);
 }
 
 function getSolutionAltKonu(parentKonu=null){
@@ -627,7 +626,7 @@ function markVideoWatched(ak){
   appState.videoWatched[ak.id] = true;
   try{ persistData(); }catch(e){}
   showToast('Konu videosu tamamlandı — sorular açıldı ✓','success');
-  if(appState.aktifAltKonu && appState.aktifAltKonu.id === ak.id){
+  if(appState.aktifAltKonu && sameAlt(appState.aktifAltKonu, ak)){
     renderSoruList(appState.aktifAltKonu.sorular || []);
   }
   if(appState.aktifKonu) renderAltKonuList(appState.aktifKonu);
@@ -800,7 +799,7 @@ function buildKonuDropdown(){
       const ak = altKonular[0];
       const solved = (ak.sorular||[]).filter(s=>getReaderSoruState(s)?.answered).length;
       const total = ak.sorular?.length || 0;
-      const isActive = ak === appState.aktifAltKonu || ak.id === appState.aktifAltKonu?.id;
+      const isActive = sameAlt(ak, appState.aktifAltKonu);
       const item = document.createElement('div');
       item.className = 'kdd-item kdd-test' + (isActive ? ' active' : '');
       item.innerHTML = `<span class="kdd-name">📝 ${konu.ad}</span><span class="kdd-chip">${solved}/${total}</span>`;
@@ -816,7 +815,7 @@ function buildKonuDropdown(){
     altKonular.forEach(ak => {
       const solved = (ak.sorular||[]).filter(s=>getReaderSoruState(s)?.answered).length;
       const total = ak.sorular?.length || 0;
-      const isActive = ak === appState.aktifAltKonu || ak.id === appState.aktifAltKonu?.id;
+      const isActive = sameAlt(ak, appState.aktifAltKonu);
       const item = document.createElement('div');
       item.className = 'kdd-item' + (isActive ? ' active' : '');
       item.innerHTML = `<span class="kdd-name">${ak.ad}</span><span class="kdd-chip">${solved}/${total}</span>`;
@@ -907,7 +906,7 @@ function resetAltKonuStats(){
   const alt = appState.aktifAltKonu;
   if(!alt) return;
   if(!confirm(`"${alt.ad}" için tüm cevaplar ve istatistikler sıfırlanacak. Emin misiniz?`)) return;
-  delete appState.altKonuStats[alt.id];
+  delete appState.altKonuStats[alt._statKey || alt.id];
   if(alt.sorular) alt.sorular.forEach(s=>{ delete appState.sorularState[s._uid||s.no]; });
   stopTimer();
   renderSoruList(alt.sorular||[]);
@@ -946,7 +945,7 @@ function selectAnswer(soruNo, selected, correct, idx, options = {}){
   };
 
   // Per-altKonu istatistik güncelle
-  updateAltKonuStats(appState.aktifAltKonu?.id, isCorrect, false);
+  updateAltKonuStats(appState.aktifAltKonu?._statKey || appState.aktifAltKonu?.id, isCorrect, false);
 
   // Wrong → add to hatalilar
   if(!isCorrect){
@@ -997,7 +996,7 @@ function skipQuestion(soruNo, idx){
   };
   appState.lastAnswerTime = Date.now();
   autoStartTimer();
-  updateAltKonuStats(appState.aktifAltKonu?.id, false, true);
+  updateAltKonuStats(appState.aktifAltKonu?._statKey || appState.aktifAltKonu?.id, false, true);
   updateTestProgress();
   updateDashboard();
   const sorular = appState.aktifAltKonu?.sorular || [];
@@ -2307,7 +2306,7 @@ function finishTest(){
 function resetTest(){
   closeModal('resultModal');
   const alt = appState.aktifAltKonu;
-  if(alt?.id) delete appState.altKonuStats[alt.id];
+  if(alt?.id) delete appState.altKonuStats[alt._statKey || alt.id];
   if(alt?.sorular) alt.sorular.forEach(s=>{ delete appState.sorularState[s._uid||s.no]; });
   stopTimer();
   if(alt) renderSoruList(alt.sorular||[]);

@@ -289,6 +289,29 @@ export async function migrateHatalilarToSubcollection(uid){
   }catch(e){ console.warn('Hatalilar migration hatası:',e); }
 }
 
+// Eski (çakışan) soru anahtarlarından yeni anahtarlara geçişin bulut tarafı.
+// Yeni belgeler persistData ile yazıldıktan SONRA çağrılır: yalnızca yeni
+// kaydı buluta ulaşmış (_synced) cevapların eski belgesi silinir, böylece
+// yazma başarısız olursa eski kayıt kaybolmaz.
+export async function finishKeyMigration(gecis){
+  const uid=_getUserKey();
+  if(!uid || !gecis || appState.reviewMode || !window._firestoreReady || !window._fsDeleteDoc) return;
+  const silmeler=[];
+  (gecis.cozum||[]).forEach(m=>{
+    if(appState.sorularState?.[m.to]?._synced !== true) return;
+    silmeler.push(window._fsDeleteDoc(window._fsDoc(window._db,'kullanicilar',uid,'cozumler',_safeDocId(m.from)))
+      .catch(e=>console.warn('Eski cevap belgesi silinemedi:',e)));
+  });
+  (gecis.hatali||[]).forEach(m=>{
+    if(!m.silindi){
+      const h=(appState.hatalilar||[]).find(x=>x.soruKey===m.to);
+      if(h) addHataliCloud(uid,h);
+    }
+    removeHataliCloud(uid,m.from);
+  });
+  await Promise.all(silmeler);
+}
+
 export function addHataliCloud(uid, h){
   if(!uid || !window._firestoreReady) return;
   const key = _safeDocId(h.soruKey || h.soruNo || String(Date.now()));
@@ -306,16 +329,17 @@ export function removeHataliCloud(uid, soruKey){
 // ── Firestore yazma fonksiyonları ─────────────────────────────────
 
 function _persistYeniCozumler(uid){
-  if(!window._fsDoc || !window._firestoreReady) return;
+  if(!window._fsDoc || !window._firestoreReady) return Promise.resolve();
   const state = appState.sorularState || {};
   const seenObjects=new Set(), seenKeys=new Set();
+  const yazmalar=[];
   Object.entries(state).forEach(([soruKey, s])=>{
     if(!s || !s.answered || s._synced) return;
     const canonical=_canonicalAnswerKey(soruKey,s);
     if(seenObjects.has(s) || seenKeys.has(canonical)) return;
     seenObjects.add(s); seenKeys.add(canonical);
     const cozumRef = window._fsDoc(window._db, 'kullanicilar', uid, 'cozumler', _safeDocId(soruKey));
-    window._fsSetDoc(cozumRef, {
+    yazmalar.push(window._fsSetDoc(cozumRef, {
       soruKey: soruKey,
       dersId: s.dersId || appState.aktifDers?.id || '',
       dersAd: s.dersAd || appState.aktifDers?.ad || '',
@@ -333,8 +357,9 @@ function _persistYeniCozumler(uid){
     }, {merge:true}).then(()=>{
       s._synced=true;
       try{ localStorage.setItem('edu_sorularState',JSON.stringify(appState.sorularState)); }catch(e){}
-    }).catch(e=>console.warn('cozumGecmisi kayıt hatası:',e));
+    }).catch(e=>console.warn('cozumGecmisi kayıt hatası:',e)));
   });
+  return Promise.all(yazmalar);
 }
 
 export function persistDrawingCloud(key,json,w,h,opts={}){
@@ -451,8 +476,8 @@ export function persistData(){
       appState.manifestDirty = false;
       if(!appState.cloudSolutionsLoaded) appState.cloudIstatistik=istatistik;
     }).catch(e=>console.warn('Firestore kayıt hatası:',e));
-    _persistYeniCozumler(key);
-    return p;
+    const cozumYazmalari = _persistYeniCozumler(key);
+    return Promise.all([p, cozumYazmalari]);
   }
   return Promise.resolve();
 }
