@@ -1,5 +1,5 @@
 import { appState } from '../state/appState.js';
-import { soruUid, altStatKey, migrateLegacyKeys } from '../state/soruKey.js';
+import { soruUid, altStatKey, migrateLegacyKeys, sameAlt } from '../state/soruKey.js';
 
 function isPhoneReaderViewport(){
   if(!window.matchMedia) return false;
@@ -608,7 +608,7 @@ function syncNavToPage(pageNum, opts={}){
   }
 
   // Alt konu highlight'ını güncelle
-  if(targetAlt && appState.aktifAltKonu?.id !== targetAlt.id){
+  if(targetAlt && !sameAlt(appState.aktifAltKonu, targetAlt)){
     // Farklı alt konuya geçiş
     appState.aktifAltKonu = targetAlt;
     appState.activeQuestionIdx = 0;
@@ -635,7 +635,7 @@ function syncNavToPage(pageNum, opts={}){
     document.getElementById('rpSoruSayisi').textContent = `${targetAlt.sorular?.length || 0} Soru`;
     renderSoruList(targetAlt.sorular || []);
     updateTestProgress();
-  } else if(targetAlt && appState.aktifAltKonu?.id === targetAlt.id){
+  } else if(targetAlt && sameAlt(appState.aktifAltKonu, targetAlt)){
     // Aynı alt konu içinde sayfa değişti
     // Kart bazlı tespit: sorularda sayfa alanı varsa
     const _isKartBazli = targetAlt.sorular?.length > 0 && !!targetAlt.sorular[0]?.sayfa;
@@ -773,7 +773,7 @@ function renderAltKonuList(konu){
       : (!isKonuKartlari && totalCount>0 && solvedCount===totalCount);
     const item = document.createElement('div');
     const itemId = `altk-${ak.id}`;
-    const isActive = appState.aktifAltKonu && (appState.aktifAltKonu === ak || appState.aktifAltKonu.id === ak.id);
+    const isActive = sameAlt(appState.aktifAltKonu, ak);
     item.className='alt-konu-item'+(isDone?' done':'')+(isActive?' active':'');
     item.id = itemId;
     let chip;

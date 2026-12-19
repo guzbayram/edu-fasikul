@@ -4,7 +4,7 @@
  * konuya taşındığını doğrular.
  */
 import fs from 'node:fs';
-import { ambiguousAltIds, soruUid, legacySoruUid, altStatKey, migrateLegacyKeys } from '../src/state/soruKey.js';
+import { ambiguousAltIds, soruUid, legacySoruUid, altStatKey, migrateLegacyKeys, sameAlt, findParentKonu } from '../src/state/soruKey.js';
 
 let pass = 0, fail = 0;
 function ok(desc, cond, detail=''){ if(cond){ pass++; console.log(`  \x1b[32m✓\x1b[0m ${desc}`); } else { fail++; console.log(`  \x1b[31m✗ ${desc}\x1b[0m ${detail}`); } }
@@ -66,6 +66,20 @@ const st3 = {
 migrateLegacyKeys(geo, st3, []);
 ok('daha yeni kayıt korundu', st3[soruUid(geo, cokgen, uyg(cokgen), 2)].selected === 'YENI');
 ok('eski anahtar silindi', !st3[eski(cokgen,'Uygulama Soruları',2)]);
+
+console.log('\n▶ Üst konu bulma (yanlış konu adıyla kayıt hatası)');
+(()=>{
+  // Uygulamada reader/index.js fasikül açılırken tüm altKonulara _statKey atar.
+  for(const k of geo.konular) k.altKonular.forEach(a => { a._statKey = altStatKey(geo, k, a); });
+  const hepsi = [dogruda, cokgen, paralel].every(k => findParentKonu(geo, alt(k,'Uygulama Soruları'), null) === k);
+  ok('her test kendi konusunu bulur (eskiden hep ilk konu)', hepsi);
+  const kopya = {...alt(cokgen,'Uygulama Soruları')};
+  ok('kopya nesne _statKey ile doğru konuyu bulur', findParentKonu(geo, kopya, dogruda) === cokgen);
+  const kimliksiz = {id:'uygulama-sorulari'};
+  ok('kimlikten başka bilgi yoksa aktif konu tercih edilir', findParentKonu(geo, kimliksiz, paralel) === paralel);
+  ok('sameAlt farklı konulardaki aynı kimlikli testleri ayırır', !sameAlt(alt(cokgen,'Konu Testi 1'), alt(dogruda,'Konu Testi 1')));
+  ok('sameAlt kopyayı aynı test sayar', sameAlt({...alt(cokgen,'Uygulama Soruları')}, alt(cokgen,'Uygulama Soruları')));
+})();
 
 console.log(`\n${'═'.repeat(50)}\n  Toplam: ${pass+fail} test | ${pass} geçti | ${fail} başarısız\n`);
 process.exit(fail ? 1 : 0);

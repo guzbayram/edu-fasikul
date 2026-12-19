@@ -132,3 +132,30 @@ export function migrateLegacyKeys(fasikul, sorularState, hatalilar){
   }
   return sonuc;
 }
+
+// İki altKonu nesnesi AYNI konudaki AYNI test mi? Çakışan kimliklerde yalnız
+// id karşılaştırmak farklı konulardaki "Konu Testi 1"leri aynı sanıyordu.
+// ({...alt} kopyaları _statKey ile tanınır.)
+export function sameAlt(a, b){
+  if(a === b) return true;
+  if(!a || !b) return false;
+  return a.id === b.id && (a._statKey || a.id) === (b._statKey || b.id);
+}
+
+// Bir altKonu nesnesinin ait olduğu üst konu. Eskiden `ak.id === altKonu.id`
+// ile ilk eşleşen konu dönüyordu: çakışan kimliklerde HER ZAMAN ilk konu
+// ("Doğruda Açılar") bulunuyor, cevaplar yanlış konu adıyla kaydediliyordu.
+// Sıra: nesne kimliği → _statKey (kopya nesne) → aktif konu → ilk id eşleşmesi.
+export function findParentKonu(fasikul, altKonu, aktifKonu){
+  const konular = fasikul?.konular || [];
+  if(!konular.length || !altKonu) return null;
+  const tam = konular.find(k => (k.altKonular || []).some(ak => ak === altKonu));
+  if(tam) return tam;
+  if(altKonu._statKey){
+    const m = konular.find(k => (k.altKonular || []).some(ak => ak._statKey === altKonu._statKey));
+    if(m) return m;
+  }
+  const idVar = k => (k.altKonular || []).some(ak => ak.id === altKonu.id);
+  if(aktifKonu && konular.includes(aktifKonu) && idVar(aktifKonu)) return aktifKonu;
+  return konular.find(idVar) || null;
+}
