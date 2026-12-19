@@ -83,7 +83,7 @@ function _rpBuildGunler(records){
     // Eski/yeni r.konu değeri değil, MANIFEST'te altKonu'nun ŞU AN bağlı
     // olduğu üst konu adı kullanılır (bkz. _rpCurrentKonuAd) — aksi halde
     // aynı test, fasikül JSON'ı yeniden düzenlendiğinde iki ayrı satıra bölünür.
-    const konuAd = _rpCurrentKonuAd(r.fasikulId, r.altKonu) || r.konu || '—';
+    const konuAd = _rpCurrentKonuAd(r.fasikulId, r.altKonu, r.konu) || r.konu || '—';
     const satirKey = `${r.fasikulId || r.fasikulAd || ''}|${konuAd}|${r.altKonu || ''}`;
     if(!gun.satirlar.has(satirKey)) gun.satirlar.set(satirKey, {
       fasikulAd: r.fasikulAd || r.fasikulId || 'Fasikül',
@@ -160,7 +160,7 @@ function buildRaporFasikulOzet(records){
     });
     const fas = fasikuller.get(fasKey);
     // bkz. _rpBuildGunler'daki aynı normalizasyon notu.
-    const konuAd2 = _rpCurrentKonuAd(r.fasikulId, r.altKonu) || r.konu || '—';
+    const konuAd2 = _rpCurrentKonuAd(r.fasikulId, r.altKonu, r.konu) || r.konu || '—';
     const satirKey = `${gunKey}|${konuAd2}|${r.altKonu||''}`;
     if(!fas.satirlar.has(satirKey)) fas.satirlar.set(satirKey, {
       tarih: gunKey, ts: tarih.getTime(), konu: konuAd2, altKonu: r.altKonu || '—',
@@ -208,39 +208,47 @@ function _rpOtherGunlerForTest(fasikulId, konu, altKonu, excludeGunKey){
   return [...gunler.values()].sort((a,b)=>b.gunKey.localeCompare(a.gunKey));
 }
 
-// Bir testin (altKonu) MANIFEST'teki gerçek toplam soru sayısı — kayıt
-// sayısı (öğrencinin o güne kadar çözdüğü) ile karıştırılmasın diye
-// "N T / M Ç" (Toplam/Çözülen) biçiminde göstermek için. Bulunamazsa null.
-function _rpTotalSoru(fasikulId, altKonuAd){
+// Bir fasikülde aynı altKonu adı ("Konu Testi 1", "Uygulama Soruları"...)
+// birçok üst konuda tekrar eder. Ada göre ilk eşleşmeyi almak tüm bu
+// testleri ilk konunun altında birleştiriyordu (ör. "Çokgenler - Dörtgenler"
+// çözümleri "Doğruda Açılar" satırına düşüyordu). Bu yardımcı, aynı adlı
+// birden fazla aday varsa kaydın kendi konu adını (konuIpucu) tercih eder;
+// ipucu yoksa / hiçbiriyle eşleşmiyorsa eski davranış (ilk eşleşme) korunur.
+function _rpFindAlt(fasikulId, altKonuAd, konuIpucu){
   if(!fasikulId || !altKonuAd) return null;
   for(const ders of (window.MANIFEST?.dersler || [])){
     const fas = ders.fasikuller?.find(f => f.id === fasikulId);
     if(!fas) continue;
+    const adaylar = [];
     for(const konu of (fas.konular || [])){
       const alt = (konu.altKonular || []).find(a => a.ad === altKonuAd);
-      if(alt) return Array.isArray(alt.sorular) ? alt.sorular.length : null;
+      if(alt) adaylar.push({konu, alt});
     }
-    return null;
+    if(!adaylar.length) return null;
+    if(adaylar.length > 1 && konuIpucu){
+      const eslesen = adaylar.find(c => c.konu.ad === konuIpucu);
+      if(eslesen) return eslesen;
+    }
+    return adaylar[0];
   }
   return null;
+}
+
+// Bir testin (altKonu) MANIFEST'teki gerçek toplam soru sayısı — kayıt
+// sayısı (öğrencinin o güne kadar çözdüğü) ile karıştırılmasın diye
+// "N T / M Ç" (Toplam/Çözülen) biçiminde göstermek için. Bulunamazsa null.
+function _rpTotalSoru(fasikulId, altKonuAd, konuIpucu){
+  const m = _rpFindAlt(fasikulId, altKonuAd, konuIpucu);
+  return m && Array.isArray(m.alt.sorular) ? m.alt.sorular.length : null;
 }
 
 // Bir testin (altKonu) MANIFEST'teki başlangıç sayfa numarası — kart
 // üzerinde "Konu Testi-18 › Konu Testi-18" satırının sağına "s.76" olarak
 // eklenir, öğretmen/admin fasikülde testin nerede başladığını rapor
 // ekranından (fasikülü açmadan) görebilsin diye.
-function _rpAltKonuSayfa(fasikulId, altKonuAd){
-  if(!fasikulId || !altKonuAd) return null;
-  for(const ders of (window.MANIFEST?.dersler || [])){
-    const fas = ders.fasikuller?.find(f => f.id === fasikulId);
-    if(!fas) continue;
-    for(const konu of (fas.konular || [])){
-      const alt = (konu.altKonular || []).find(a => a.ad === altKonuAd);
-      if(alt) return alt.sayfa || null;
-    }
-    return null;
-  }
-  return null;
+function _rpAltKonuSayfa(fasikulId, altKonuAd, konuIpucu){
+  const m = _rpFindAlt(fasikulId, altKonuAd, konuIpucu);
+  return m ? (m.alt.sayfa || null) : null;
 }
 
 // Bir testin (altKonu) MANIFEST'teki GÜNCEL üst konu adı. Kayıtlardaki
@@ -252,18 +260,9 @@ function _rpAltKonuSayfa(fasikulId, altKonuAd){
 // satıra bölünür (aynı "s.NNN", aynı toplam soru, ama D/Y/Ç ikiye ayrılmış
 // görünür). Gruplama ve gösterim GÜNCEL manifestten türetilen bu adı
 // kullanır — bulunamazsa (silinmiş/eski fasikül) kayıttaki r.konu'ya düşülür.
-function _rpCurrentKonuAd(fasikulId, altKonuAd){
-  if(!fasikulId || !altKonuAd) return null;
-  for(const ders of (window.MANIFEST?.dersler || [])){
-    const fas = ders.fasikuller?.find(f => f.id === fasikulId);
-    if(!fas) continue;
-    for(const konu of (fas.konular || [])){
-      const alt = (konu.altKonular || []).find(a => a.ad === altKonuAd);
-      if(alt) return konu.ad || null;
-    }
-    return null;
-  }
-  return null;
+function _rpCurrentKonuAd(fasikulId, altKonuAd, konuIpucu){
+  const m = _rpFindAlt(fasikulId, altKonuAd, konuIpucu);
+  return m ? (m.konu.ad || null) : null;
 }
 
 // Bir fasikülün MANIFEST'teki TÜM testlerinin toplam soru sayısı — Fasikül
@@ -299,10 +298,10 @@ function _rpRowsCards(rows, tarihSutunu){
     const onclick = acilabilir
       ? ` onclick="raporOpenSatir('${_rpJsStr(s.dersId)}','${_rpJsStr(s.fasikulId)}','${_rpJsStr(s.konu)}','${_rpJsStr(s.altKonu)}')"`
       : '';
-    const toplamSoru = _rpTotalSoru(s.fasikulId, s.altKonu);
+    const toplamSoru = _rpTotalSoru(s.fasikulId, s.altKonu, s.konu);
     const soruEtiket = toplamSoru ? `${toplamSoru} T / ${s.soru} Ç` : `${s.soru} soru`;
     const konuTam = `${s.konu} › ${s.altKonu}`;
-    const baslangicSayfa = _rpAltKonuSayfa(s.fasikulId, s.altKonu);
+    const baslangicSayfa = _rpAltKonuSayfa(s.fasikulId, s.altKonu, s.konu);
     const sayfaEtiket = baslangicSayfa ? ` <span class="rapor-satir-sayfa">s.${baslangicSayfa}</span>` : '';
 
     const digerGunSayisi = s.fasikulId ? _rpOtherGunlerForTest(s.fasikulId, s.konu, s.altKonu, s.tarih).length : 0;
