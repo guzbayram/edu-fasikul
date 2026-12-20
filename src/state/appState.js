@@ -5,9 +5,22 @@
 // Derinlik zaten pratikte birkaç adımın ötesine geçmiyor; 40 ile sınırlamak
 // kullanıcı deneyimini etkilemeden belleği sabit tutar.
 const MAX_UNDO_STACK = 40;
+// Adım sayısı tek başına yetmiyor: yoğun çizilmiş bir sayfanın JSON'u birkaç MB
+// olabilir ve 40 kopyası yüzlerce MB tutar (iPad/iPhone Safari bu yüzden sayfayı
+// kapatıp yeniden yükleyebiliyor). JS dizgeleri UTF-16 (karakter başına 2 bayt)
+// olduğundan 6 milyon karakter ≈ 12 MB. En az 3 adım her zaman korunur.
+const MAX_UNDO_CHARS = 6_000_000;
+const MIN_UNDO_STEPS = 3;
 export function pushUndoSnapshot(json){
-  appState.undoStack.push(json);
-  if(appState.undoStack.length > MAX_UNDO_STACK) appState.undoStack.shift();
+  const st = appState.undoStack;
+  st.push(json);
+  if(st.length > MAX_UNDO_STACK) st.shift();
+  let toplam = 0;
+  for(let i = 0; i < st.length; i++) toplam += (st[i] ? st[i].length : 0);
+  while(st.length > MIN_UNDO_STEPS && toplam > MAX_UNDO_CHARS){
+    toplam -= (st[0] ? st[0].length : 0);
+    st.shift();
+  }
 }
 
 export const appState = {
